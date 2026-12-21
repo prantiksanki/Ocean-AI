@@ -351,7 +351,16 @@ with st.container(key="card_narrow" if page in ("Build", "Settings") else "card"
             # centered prompt until the first message is sent, then it drops to the bottom
             with st.container(key="chatpage" if started else "chatpage_empty"):
                 meta = json.loads(read(run / "run_meta.json") or "{}")
-                docs_dir = meta.get("docs_dir") or (run.parent / "docs").as_posix()
+                # run_meta stores the docs path from the machine that built it (e.g. "E:/..." on Windows),
+                # which is wrong on a server. Prefer the docs copied next to the run, then fall back.
+                local_docs = run / "docs"
+                saved_docs = meta.get("docs_dir")
+                if local_docs.is_dir():
+                    docs_dir = local_docs.relative_to(ROOT).as_posix() if local_docs.is_relative_to(ROOT) else str(local_docs)
+                elif saved_docs and (ROOT / saved_docs).exists():
+                    docs_dir = saved_docs
+                else:
+                    docs_dir = (run.parent / "docs").as_posix()
                 history = st.session_state.setdefault(f"chat_{label(run)}", [])
                 if not started:
                     st.markdown('<div class="hello">How can I help?</div>', unsafe_allow_html=True)

@@ -36,6 +36,9 @@ function renderMessagePart(part: Part, key: string | number) {
   );
 }
 
+
+
+
 // Turns this component's own iframe into a fixed, full-window layer behind the Streamlit app.
 function Background() {
   useEffect(() => {

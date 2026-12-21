@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from . import evalgen, generator, guard, ingest, intake, judge, llm, optimizer, report
@@ -10,6 +11,16 @@ from .agent import Agent
 
 def log(msg: str) -> None:
     print(f"[forgeai] {msg}", flush=True)
+
+
+def _portable(p) -> str:
+    """Path as stored in run_meta.json: relative to the working directory when inside it, so a run
+    built on one machine (e.g. Windows) still resolves on another (e.g. a Linux server)."""
+    ap = Path(p).resolve()
+    try:
+        return ap.relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return ap.as_posix()
 
 
 def _write_json(path: Path, obj) -> None:
@@ -75,7 +86,7 @@ def run(brief: str, docs_dir: str, out_dir: str, name: str = "agent", mode: str 
     out.mkdir(parents=True, exist_ok=True)
     docs = ingest.load_documents(docs_dir)
     log(f"loaded {len(docs)} documents: {', '.join(docs)}")
-    _write_json(out / "run_meta.json", {"brief": brief, "docs_dir": str(Path(docs_dir).as_posix()), "name": name,
+    _write_json(out / "run_meta.json", {"brief": brief, "docs_dir": _portable(docs_dir), "name": name,
                                         "model": llm.DEFAULT_MODEL, "judge_model": llm.JUDGE_MODEL})
 
     # 1 + 2. intake and guard (or requirements already approved by a human)
@@ -153,7 +164,7 @@ def regress(old_run: str, docs_dir: str, out_dir: str, use_llm_judge: bool = Tru
               else old / "iteration_0_results.jsonl").read_text(encoding="utf-8").splitlines()) }
     defn = generator.generate(req, docs, name=generator.load(old / "agent_definition.yaml")["name"])
     generator.save(defn, out / "agent_definition.yaml")
-    _write_json(out / "run_meta.json", {"docs_dir": str(Path(docs_dir).as_posix()), "regression_of": str(old.as_posix())})
+    _write_json(out / "run_meta.json", {"docs_dir": _portable(docs_dir), "regression_of": _portable(old)})
     results = judge.evaluate(Agent(defn, docs_dir), cases, use_llm_judge, _progress)
     _write_jsonl(out / "final_results.jsonl", results)
     broke = [r for r in results if not r["pass"] and before.get(r["id"], {}).get("pass")]

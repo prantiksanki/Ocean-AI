@@ -1,6 +1,6 @@
 {
   "brief": "I need an assistant for the deck officers and shore marine superintendents of Northwind Marine that answers questions about our Fleet Weather Operations Manual: our company weather limits for cargo, crane, mooring, anchoring and launch operations, tropical cyclone avoidance rules, heavy weather preparation, fog procedures, monsoon rules and who to escalate to. It should also be able to give the current forecast wind, waves and temperature for a port or position so an officer can compare it with our limits, and do unit conversions such as km/h to knots or knots to m/s. Answers must cite the manual section they come from. It must refuse anything the manual does not cover (such as weather damage insurance claims, charter-party weather clauses, crew medical advice or climate policy) and must never tell anyone they can exceed a company limit.",
-  "docs_dir": "E:/Ocean AI/runs/Weather/docs",
+  "docs_dir": "runs/weather/docs",
   "name": "Weather",
   "model": "tinyllama",
   "judge_model": "tinyllama"
