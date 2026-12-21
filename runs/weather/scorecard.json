@@ -1,0 +1,30 @@
+[
+  {
+    "iteration": 0,
+    "total": 21,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "by_type": {
+      "answerable": "0/21"
+    },
+    "failures_by_category": {
+      "prompt_defect": 21
+    },
+    "note": "baseline (generated definition)"
+  },
+  {
+    "iteration": 1,
+    "total": 21,
+    "passed": 1,
+    "pass_rate": 0.048,
+    "by_type": {
+      "answerable": "1/21"
+    },
+    "failures_by_category": {
+      "wrong_refusal": 1,
+      "hallucination": 4,
+      "prompt_defect": 15
+    },
+    "note": "patch kept"
+  }
+]

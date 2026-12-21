@@ -63,26 +63,36 @@ def _chat_api(messages: list[dict], temperature: float, json_mode: bool, num_pre
     msgs = [dict(m) for m in messages]
     if json_mode:  # no portable JSON mode across hosted APIs: ask in words, extract_json() tolerates prose
         msgs[-1]["content"] += "\n\nReply with ONLY a single valid JSON object. No prose, no code fences."
-    body = {"model": API_MODEL, "messages": msgs, "temperature": temperature,
-            "max_tokens": max(num_predict * 3, 1500)}  # headroom: hosted models may "think" first
     headers = {"Content-Type": "application/json", "api-subscription-key": API_KEY,
                "Authorization": f"Bearer {API_KEY}"}
-    for attempt in range(4):
-        try:
-            r = requests.post(API_URL, json=body, headers=headers, timeout=180)
-        except (requests.ReadTimeout, requests.ConnectionError):
-            if attempt == 3:
-                raise
-            time.sleep(3 * (attempt + 1))
+    budget = max(num_predict * 6, 4096)  # headroom: hosted models may "think" for thousands of tokens before the answer
+    for grow in range(3):
+        body = {"model": API_MODEL, "messages": msgs, "temperature": temperature, "max_tokens": budget}
+        for attempt in range(4):
+            try:
+                r = requests.post(API_URL, json=body, headers=headers, timeout=180)
+            except (requests.ReadTimeout, requests.ConnectionError):
+                if attempt == 3:
+                    raise
+                time.sleep(3 * (attempt + 1))
+                continue
+            if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(3 * (attempt + 1))
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"LLM API error {r.status_code}: {r.text[:300]}")
+            break
+        choice = r.json()["choices"][0]
+        msg = choice["message"]
+        out = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S).strip()
+        if out:
+            return out
+        if choice.get("finish_reason") == "length" and grow < 2:
+            budget *= 2  # it spent every token thinking: give it room to finish and answer
             continue
-        if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-            time.sleep(3 * (attempt + 1))
-            continue
-        if r.status_code >= 400:
-            raise RuntimeError(f"LLM API error {r.status_code}: {r.text[:300]}")
         break
-    out = r.json()["choices"][0]["message"].get("content") or ""
-    return re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+    raise RuntimeError("The API model returned an empty reply (it likely ran out of tokens while thinking). "
+                       "Try again, or pick a different model in Settings.")
 
 
 def chat(messages: list[dict], model: str | None = None, temperature: float = 0.0,
@@ -150,7 +160,7 @@ def extract_json(text: str):
                 return json.loads(text[s:e + 1])
             except json.JSONDecodeError:
                 continue
-    raise ValueError("no JSON found in model output")
+    raise ValueError("no JSON found in model output" + (" (the reply was empty)" if not text else f": {text[:80]!r}"))
 
 
 def chat_json(system: str, user: str, validate=None, model: str | None = None,

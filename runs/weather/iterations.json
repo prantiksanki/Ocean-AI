@@ -1,0 +1,45 @@
+[
+  {
+    "iteration": 1,
+    "changes": [
+      {
+        "kind": "prompt:prompt_defect",
+        "patch": "{\"system\": {\"prompt\": \"What is the maximum speed of a ship at sea, in knots, equivalent to 15.4 meters per second?\", \"context\": [\"Company Weather Limits for Cargo, Crane, Mooring, Anchoring, Launcch Work, Tropical Cyclones Avoidance, Heavy Weather Preparation, Foog Procedure, Monsoon Rule, and Escalaction Contacts. If the excersives do not contain the answer or the question is outside this scope, refuse politely (refused=true), say what you cannot help with, and do not guess. If the question is ambiguous, ask one short clarifying question.\"]}",
+        "why": "one sentence",
+        "addresses": [
+          "c01",
+          "c02",
+          "c03",
+          "c04",
+          "c05",
+          "c06",
+          "c07",
+          "c08",
+          "c09",
+          "c10",
+          "c11",
+          "c12",
+          "c13",
+          "c14",
+          "c15",
+          "c16",
+          "c17",
+          "c18",
+          "c19",
+          "c20",
+          "c21"
+        ]
+      }
+    ],
+    "score_before": 0.0,
+    "score_after": 0.048,
+    "passed_before": 0,
+    "passed_after": 1,
+    "newly_fixed": [
+      "c11"
+    ],
+    "newly_broken": [],
+    "accepted": true,
+    "decision": "kept"
+  }
+]

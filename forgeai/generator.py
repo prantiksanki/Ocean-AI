@@ -48,18 +48,42 @@ def select_tools(req: dict, doc_names: list[str]) -> list[dict]:
     return chosen
 
 
+def _fallback_prompt(req: dict) -> str:
+    """Deterministic system prompt, used when the model cannot produce one."""
+    lst = lambda xs: "; ".join(str(x) for x in xs) or "none listed"
+    return (
+        f"You are an assistant for {req.get('audience') or 'the team'} at {req.get('scope') or 'the organization'}. "
+        f"Tone: {req.get('tone') or 'clear and concise'}.\n"
+        "Answer ONLY from the provided context excerpts and tool results, never from general knowledge. "
+        "Quote numbers, dates and names exactly as they appear, and cite the source document and section you used.\n"
+        f"Topics you answer: {lst(req.get('must_answer', []))}.\n"
+        f"Topics you must refuse: {lst(req.get('must_refuse', []))}.\n"
+        "If the excerpts do not contain the answer, or the question is outside this scope, refuse politely "
+        "(refused=true), say what you cannot help with, and do not guess. "
+        "If the question is ambiguous, ask one short clarifying question."
+    )
+
+
 def generate_prompt(req: dict, style: str = "") -> str:
     def ok(o):
-        sp = o.get("system_prompt")
+        sp = o.get("system_prompt") if isinstance(o, dict) else None
+        if not isinstance(sp, str) and isinstance(o, dict):  # model used another key name
+            sp = next((v for v in o.values() if isinstance(v, str) and len(v) >= 80), None)
         if not isinstance(sp, str) or len(sp) < 80:
             raise ValueError("system_prompt missing/too short")
-        return o
+        return {"system_prompt": sp}
     payload = {k: req[k] for k in ("scope", "audience", "tone", "must_answer", "must_refuse")}
     payload["unsupported_topics"] = [u["topic"] for u in req.get("unsupported", [])]
     payload["documents"] = req["documents"]
-    obj = llm.chat_json(prompts.load("generator_system_prompt") + style, json.dumps(payload, indent=1),
-                        validate=ok)
-    return obj["system_prompt"].strip()
+    try:
+        obj = llm.chat_json(prompts.load("generator_system_prompt") + style, json.dumps(payload, indent=1),
+                            validate=ok)
+        return obj["system_prompt"].strip()
+    except RuntimeError as e:
+        if "valid JSON" not in str(e):
+            raise
+        print("[forgeai] model could not write the system prompt - using the standard template", flush=True)
+        return _fallback_prompt(req)
 
 
 def generate(req: dict, docs: dict[str, str], name: str = "agent", system_prompt: str | None = None) -> dict:
