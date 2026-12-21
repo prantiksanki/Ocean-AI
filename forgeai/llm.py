@@ -16,6 +16,14 @@ JUDGE_MODEL = os.environ.get("FORGE_JUDGE_MODEL", "mistral")
 EMBED_MODEL = os.environ.get("FORGE_EMBED_MODEL", "nomic-embed-text")
 CACHE_DIR = Path(os.environ.get("FORGE_CACHE", ".forge_cache"))
 
+# Hosted LLM API (OpenAI-style chat completions, e.g. Sarvam). Provider "api" moves EVERY stage
+# (intake, guard, generator, evalgen, agent, judge, critic) onto the one API model.
+# The key is read from the environment only and is never written to the cache, logs or artifacts.
+PROVIDER = os.environ.get("FORGE_PROVIDER", "ollama")          # "ollama" | "api"
+API_URL = os.environ.get("FORGE_API_URL", "https://api.sarvam.ai/v1/chat/completions")
+API_KEY = os.environ.get("FORGE_API_KEY") or os.environ.get("SARVAM_API_KEY", "")
+API_MODEL = os.environ.get("FORGE_API_MODEL", "sarvam-105b")
+
 
 class Usage:
     """Global counters used for budget enforcement and the report."""
@@ -48,14 +56,55 @@ def _cache_put(k: str, v) -> None:
     (CACHE_DIR / f"{k}.json").write_text(json.dumps(v), encoding="utf-8")
 
 
+def _chat_api(messages: list[dict], temperature: float, json_mode: bool, num_predict: int) -> str:
+    """One call to an OpenAI-style hosted chat endpoint, with retry on rate limits / 5xx."""
+    if not API_KEY:
+        raise RuntimeError("LLM API selected but no API key is set (FORGE_API_KEY / SARVAM_API_KEY).")
+    msgs = [dict(m) for m in messages]
+    if json_mode:  # no portable JSON mode across hosted APIs: ask in words, extract_json() tolerates prose
+        msgs[-1]["content"] += "\n\nReply with ONLY a single valid JSON object. No prose, no code fences."
+    body = {"model": API_MODEL, "messages": msgs, "temperature": temperature,
+            "max_tokens": max(num_predict * 3, 1500)}  # headroom: hosted models may "think" first
+    headers = {"Content-Type": "application/json", "api-subscription-key": API_KEY,
+               "Authorization": f"Bearer {API_KEY}"}
+    for attempt in range(4):
+        try:
+            r = requests.post(API_URL, json=body, headers=headers, timeout=180)
+        except (requests.ReadTimeout, requests.ConnectionError):
+            if attempt == 3:
+                raise
+            time.sleep(3 * (attempt + 1))
+            continue
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+            time.sleep(3 * (attempt + 1))
+            continue
+        if r.status_code >= 400:
+            raise RuntimeError(f"LLM API error {r.status_code}: {r.text[:300]}")
+        break
+    out = r.json()["choices"][0]["message"].get("content") or ""
+    return re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+
+
 def chat(messages: list[dict], model: str | None = None, temperature: float = 0.0,
          json_mode: bool = False, use_cache: bool = True, timeout: int = 900,
          num_predict: int = 500) -> str:
-    model = model or DEFAULT_MODEL
-    k = _key("chat", model, messages, temperature, json_mode, num_predict)
+    api = PROVIDER == "api"
+    model = API_MODEL if api else (model or DEFAULT_MODEL)  # api mode: one model for every stage
+    k = (_key("chat", "api", API_URL, model, messages, temperature, json_mode, num_predict) if api
+         else _key("chat", model, messages, temperature, json_mode, num_predict))
     if use_cache and (hit := _cache_get(k)) is not None:
         Usage.cached += 1
         return hit
+    if api:
+        t0 = time.time()
+        out = _chat_api(messages, temperature, json_mode, num_predict)
+        Usage.calls += 1
+        Usage.seconds += time.time() - t0
+        Usage.chars_in += sum(len(m["content"]) for m in messages)
+        Usage.chars_out += len(out)
+        if use_cache and out:
+            _cache_put(k, out)
+        return out
     body = {"model": model, "messages": messages, "stream": False,
             "options": {"temperature": temperature, "seed": 7, "num_predict": num_predict,
                         "num_ctx": 4096}}
@@ -143,6 +192,8 @@ def embed(texts: list[str], model: str = EMBED_MODEL) -> list[list[float]]:
 
 
 def embeddings_available(model: str = EMBED_MODEL) -> bool:
+    if PROVIDER == "api":  # hosted chat API has no embeddings here: retrieval uses BM25
+        return False
     try:
         embed(["ping"], model)
         return True

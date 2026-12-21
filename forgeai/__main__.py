@@ -30,7 +30,16 @@ def main():
         p.add_argument("--model", help="Ollama model for generation and the agent")
         p.add_argument("--judge-model", help="Ollama model for the judge")
         p.add_argument("--no-llm-judge", action="store_true")
+        p.add_argument("--provider", choices=["ollama", "api"], help="'api' = hosted LLM API for every stage "
+                       "(key from FORGE_API_KEY / SARVAM_API_KEY; model from --model or FORGE_API_MODEL)")
     a = ap.parse_args()
+    if a.provider:
+        llm.PROVIDER = a.provider
+    if llm.PROVIDER == "api":
+        llm.API_MODEL = a.model or llm.API_MODEL
+        a.model = a.judge_model = llm.API_MODEL
+        if not llm.API_KEY:
+            ap.error("--provider api needs the key in FORGE_API_KEY or SARVAM_API_KEY")
     llm.DEFAULT_MODEL = a.model or llm.DEFAULT_MODEL
     llm.JUDGE_MODEL = a.judge_model or llm.JUDGE_MODEL
 
