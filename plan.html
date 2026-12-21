@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForgeAI - Project Plan</title>
+<style>
+  :root{--bg:#f2f2f5;--card:#fff;--ink:#16161a;--mute:#6e6e78;--line:#e6e6ec;--ok:#1f9d55;--warn:#d9822b;--bad:#d64545;--acc:#16161a}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif}
+  .wrap{display:grid;grid-template-columns:220px 1fr;gap:28px;max-width:1180px;margin:0 auto;padding:32px 20px 80px}
+  nav{position:sticky;top:24px;align-self:start;background:var(--card);border-radius:20px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  nav b{display:block;font-size:17px;margin-bottom:10px}
+  nav a{display:block;color:var(--mute);text-decoration:none;padding:6px 10px;border-radius:10px;font-size:14px}
+  nav a:hover{background:var(--bg);color:var(--ink)}
+  main{display:flex;flex-direction:column;gap:20px;min-width:0}
+  section{background:var(--card);border-radius:24px;padding:28px 30px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  h1{font-size:34px;letter-spacing:-.02em;margin:0 0 6px}
+  h2{font-size:22px;letter-spacing:-.01em;margin:0 0 4px}
+  h3{font-size:15px;margin:20px 0 6px}
+  p{margin:8px 0}
+  .sub{color:var(--mute);margin:0 0 14px}
+  ul{margin:6px 0;padding-left:20px}
+  li{margin:3px 0}
+  code{background:var(--bg);padding:1px 6px;border-radius:6px;font:13px ui-monospace,Consolas,monospace}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+  .done{background:#e3f5ea;color:var(--ok)} .todo{background:#eee;color:var(--mute)}
+  .risk{background:#fdeaea;color:var(--bad)} .part{background:#fdf0e1;color:var(--warn)}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+  .step{background:var(--bg);border-radius:14px;padding:10px 14px;font-weight:600;font-size:14px}
+  .step small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+  .arrow{color:var(--mute)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px}
+  .tile{background:var(--bg);border-radius:18px;padding:16px}
+  .tile h3{margin-top:0}
+  .phase{border-left:3px solid var(--line);padding-left:16px;margin:16px 0}
+  .phase.d{border-color:var(--ok)} .phase.n{border-color:var(--warn)}
+  .note{background:#fff8ec;border-radius:14px;padding:12px 16px;color:#6b4a14;margin:12px 0}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}nav{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <b>ForgeAI</b>
+  <a href="#overview">Overview</a>
+  <a href="#pipeline">Build pipeline</a>
+  <a href="#runtime">Agent runtime</a>
+  <a href="#ui">App &amp; UI</a>
+  <a href="#models">Models &amp; providers</a>
+  <a href="#issues">Known issues</a>
+  <a href="#roadmap">Roadmap</a>
+  <a href="#testing">Testing</a>
+  <a href="#run">How to run</a>
+</nav>
+<main>
+
+<section id="overview">
+  <h1>ForgeAI - Project Plan</h1>
+  <p class="sub">The agent that builds agents. Brief + documents in, a tested document-grounded agent and an honest quality report out.</p>
+  <div class="grid">
+    <div class="tile"><h3>Goal</h3>Turn a one-paragraph brief and a folder of documents into a working RAG assistant, then measure it and improve it automatically.</div>
+    <div class="tile"><h3>Users</h3>Teams who need a grounded assistant over their own manuals and policies, without writing prompts by hand.</div>
+    <div class="tile"><h3>Principles</h3>Answer only from the documents. Refuse what is not covered. Report failures honestly. Keep data local when possible.</div>
+  </div>
+  <h3>Stack</h3>
+  <ul>
+    <li>Python 3.10, Streamlit app, CLI (<code>python -m forgeai</code>), pytest.</li>
+    <li>LLM: Ollama locally (default <code>mistral</code>) or hosted Sarvam API (<code>sarvam-105b</code>).</li>
+    <li>Retrieval: BM25 plus dense embeddings (<code>nomic-embed-text</code>) when available.</li>
+    <li>Frontend component: React 19 + TypeScript + Vite + Tailwind 4 (chat bar, reasoning log, WebGL shader background) embedded in Streamlit.</li>
+  </ul>
+</section>
+
+<section id="pipeline">
+  <h2>Build pipeline</h2>
+  <p class="sub">Seven stages, run by <code>forgeai/pipeline.py</code>. The UI exposes them as Write requirements, then Build agent.</p>
+  <div class="flow">
+    <div class="step">1 Intake<small>up to 5 questions</small></div><span class="arrow">&rarr;</span>
+    <div class="step">2 Guard<small>is each topic in the docs?</small></div><span class="arrow">&rarr;</span>
+    <div class="step">3 Generate<small>system prompt + tools</small></div><span class="arrow">&rarr;</span>
+    <div class="step">4 Eval set<small>cases from the docs</small></div><span class="arrow">&rarr;</span>
+    <div class="step">5 Evaluate<small>rules, then LLM judge</small></div><span class="arrow">&rarr;</span>
+    <div class="step">6 Optimize<small>critic patches, max 3 rounds</small></div><span class="arrow">&rarr;</span>
+    <div class="step">7 Report<small>what still fails and why</small></div>
+  </div>
+  <table>
+    <tr><th>Stage</th><th>File</th><th>Output</th></tr>
+    <tr><td>Intake</td><td><code>intake.py</code></td><td>requirements.json / .md (human review checkpoint)</td></tr>
+    <tr><td>Groundability guard</td><td><code>guard.py</code></td><td>Unsupported topics become explicit refusals</td></tr>
+    <tr><td>Generator</td><td><code>generator.py</code></td><td>agent_definition.yaml; tools attached only if the model asks AND a rule allows</td></tr>
+    <tr><td>Eval generator</td><td><code>evalgen.py</code></td><td>evalset.jsonl; key facts must appear verbatim in the source</td></tr>
+    <tr><td>Judge</td><td><code>judge.py</code></td><td>Rule checks first, LLM only when unsure</td></tr>
+    <tr><td>Optimizer</td><td><code>optimizer.py</code></td><td>A patch is kept only if the score rises</td></tr>
+    <tr><td>Report</td><td><code>report.py</code>, <code>pdf_report.py</code></td><td>report.md, scorecard, downloadable PDF</td></tr>
+  </table>
+  <h3>Extras</h3>
+  <ul>
+    <li><b>Prompt tournament</b> (<code>--tournament N</code>): N candidate prompts, the eval set picks the winner.</li>
+    <li><b>Regression</b> (<code>regress</code>): documents changed, re-run the old eval set, list what broke or got fixed.</li>
+    <li><b>Fast mode</b>: 20 cases, 1 iteration. <b>Time budget</b>: no new iteration after N seconds.</li>
+  </ul>
+</section>
+
+<section id="runtime">
+  <h2>Agent runtime</h2>
+  <p class="sub"><code>forgeai/agent.py</code> loads any generated definition and answers questions.</p>
+  <ul>
+    <li>Heading-aware chunking of documents (<code>ingest.py</code>), stopword filtering and plural stemming for BM25.</li>
+    <li>Follow-up questions are searched together with the previous question; refused turns are dropped from history.</li>
+    <li>Broad questions (summarize, overview, whole policy) pull in up to 14 chunks instead of the top few.</li>
+    <li>Replies follow a JSON protocol (<code>action / answer / sources / refused</code>); truncated JSON is salvaged.</li>
+    <li>Live events (<code>reasoning</code>, <code>tool</code>) stream to the UI reasoning log.</li>
+    <li>Answering rules in <code>prompts/agent_runtime.md</code>: partial answers instead of blanket refusals, refuse only when nothing is relevant.</li>
+  </ul>
+</section>
+
+<section id="ui">
+  <h2>App &amp; UI</h2>
+  <p class="sub">Streamlit app (<code>app.py</code>) with an iOS-style light dashboard. Styling lives in <code>chat_ui/ios.css</code>.</p>
+  <table>
+    <tr><th>Page</th><th>Purpose</th></tr>
+    <tr><td>Dashboard</td><td>Agents built, average pass rate, recent runs, shortcut to chat</td></tr>
+    <tr><td>Build</td><td>Describe the assistant, upload documents, answer questions, review requirements, build</td></tr>
+    <tr><td>Results</td><td>Summary, iterations, pass rate by question type, failures, reports, PDF download of the whole report</td></tr>
+    <tr><td>Chat</td><td>Centered bar first, moves down after the first message. Model picker and agent picker inside the bar. Reasoning shown only while working</td></tr>
+    <tr><td>Settings</td><td>Local or API provider, model, API key (kept in session memory only), connection test</td></tr>
+  </table>
+  <p>Frontend source: <code>chat_ui/src</code>. After changing any <code>.tsx</code> file run <code>npm run build</code> in <code>chat_ui</code>; the CSS is read at runtime.</p>
+</section>
+
+<section id="models">
+  <h2>Models &amp; providers</h2>
+  <table>
+    <tr><th>Option</th><th>Fit</th><th>Notes</th></tr>
+    <tr><td>Ollama <code>mistral</code></td><td><span class="pill part">Works, slow</span></td><td>CPU only here: about 1-2 minutes per answer. Weak at structured JSON for the build steps.</td></tr>
+    <tr><td>Ollama <code>deepseek-r1</code></td><td><span class="pill risk">Risky</span></td><td>Think tags can break JSON parsing.</td></tr>
+    <tr><td><code>phi</code>, <code>tinyllama</code></td><td><span class="pill risk">Too small</span></td><td>Not reliable enough for the build pipeline.</td></tr>
+    <tr><td>Sarvam <code>sarvam-105b</code></td><td><span class="pill part">Recommended for build</span></td><td>Thinking model: reasoning can use the token budget. Budget and retry logic added; not yet tested against the live API.</td></tr>
+    <tr><td><code>nomic-embed-text</code></td><td><span class="pill done">Embeddings</span></td><td>Dense half of hybrid retrieval.</td></tr>
+  </table>
+</section>
+
+<section id="issues">
+  <h2>Known issues &amp; risks</h2>
+  <div class="note"><b>Weak requirements from small local models.</b> On the Northwind brief, local <code>mistral</code> wrote requirements with the answer/refuse lists swapped and an assumption that contradicts the brief. Always review requirements before building, or use the API model for that step.</div>
+  <ul>
+    <li><b>Build can look frozen.</b> The log box shows the last lines only; a slow local model can sit silent for minutes after "intake: N clarifying questions". A rerun of the Streamlit script also kills the build subprocess.</li>
+    <li><b>Slow local answers.</b> CPU-only inference; no GPU on this machine.</li>
+    <li><b>Live-forecast tool</b> (weather, unit conversion) depends on the tool registry and network access; check that eligibility rules attach it for the Northwind brief.</li>
+    <li><b>Tracked <code>.pyc</code> files</b> in git get modified by every run. Do not use <code>git stash</code> in this repo.</li>
+    <li><b>Secrets.</b> API key stays in session memory only; never write it to disk or logs.</li>
+  </ul>
+</section>
+
+<section id="roadmap">
+  <h2>Roadmap</h2>
+  <div class="phase d">
+    <h3>Phase 1 - Core (done)</h3>
+    <ul><li>Intake, guard, generator, eval, optimizer, report</li><li>Streamlit app with Build, Results, Chat</li></ul>
+  </div>
+  <div class="phase d">
+    <h3>Phase 2 - Polish (done)</h3>
+    <ul><li>iOS-style dashboard, shader background, chat bar with pickers</li><li>Settings page, PDF report, retrieval and answer fixes</li></ul>
+  </div>
+  <div class="phase n">
+    <h3>Phase 3 - Reliability (next)</h3>
+    <ul>
+      <li>Make the build run survive Streamlit reruns (detached process, status file polled by the UI).</li>
+      <li>Show a visible "still working" heartbeat and any failure text in the Build log box.</li>
+      <li>Validate requirements for contradictions (answer vs refuse overlap, assumptions that negate the brief) and warn before building.</li>
+      <li>Test the Sarvam path end to end with a real key; tune token budgets.</li>
+      <li>Rebuild the Northwind agent and verify it cites manual sections and refuses out-of-scope topics.</li>
+    </ul>
+  </div>
+  <div class="phase">
+    <h3>Phase 4 - Quality</h3>
+    <ul>
+      <li>Add tests for chunking, salvage, follow-up retrieval, and the prompt fallback.</li>
+      <li>Larger, mixed eval sets with more adversarial refusal cases.</li>
+      <li>Per-run cost and latency tracking in the Results page.</li>
+    </ul>
+  </div>
+  <div class="phase">
+    <h3>Phase 5 - Ship</h3>
+    <ul>
+      <li>Export an agent as a standalone folder (definition + indexed documents + runner).</li>
+      <li>Chat history persistence and multi-document upload management.</li>
+      <li>Packaging: one-click launcher, README refresh, optional Docker image.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="testing">
+  <h2>Testing</h2>
+  <ul>
+    <li><code>python -m pytest tests</code> - 12 tests passing (core units and a fake-LLM end-to-end pipeline).</li>
+    <li>Streamlit <code>AppTest</code> smoke runs for every page.</li>
+    <li>Headless Chrome screenshots for layout checks.</li>
+    <li>Manual: build an agent on <code>demos/hr</code> and on the Northwind manual, then chat with in-scope, out-of-scope and follow-up questions.</li>
+  </ul>
+  <h3>Acceptance checks for a good agent</h3>
+  <ul>
+    <li>In-scope questions answered with the right figure and a cited document or section.</li>
+    <li>Out-of-scope questions refused politely, with no guessing.</li>
+    <li>Follow-ups like "why?" explained from the previous answer instead of refused.</li>
+    <li>Summary questions cover every topic in the documents.</li>
+  </ul>
+</section>
+
+<section id="run">
+  <h2>How to run</h2>
+  <table>
+    <tr><th>Task</th><th>Command</th></tr>
+    <tr><td>Install</td><td><code>python -m pip install -r requirements.txt</code></td></tr>
+    <tr><td>Local models</td><td><code>ollama pull mistral</code> and <code>ollama pull nomic-embed-text</code></td></tr>
+    <tr><td>Start the app</td><td><code>python -m streamlit run app.py</code> (or <code>Start_ForgeAI.bat</code>)</td></tr>
+    <tr><td>Build from CLI</td><td><code>python -m forgeai run --brief-file demos/hr/brief.txt --docs demos/hr/docs --out runs/hr --name hr_assistant</code></td></tr>
+    <tr><td>Chat from CLI</td><td><code>python -m runner.chat runs/hr/agent_definition.yaml --docs demos/hr/docs --debug</code></td></tr>
+    <tr><td>Rebuild the frontend</td><td><code>cd chat_ui</code> then <code>npm run build</code></td></tr>
+    <tr><td>Tests</td><td><code>python -m pytest tests</code></td></tr>
+  </table>
+</section>
+
+</main>
+</div>
+</body>
+</html>

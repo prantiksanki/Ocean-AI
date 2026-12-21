@@ -30,3 +30,6 @@ def check(req: dict, index: Index, top_k: int = 4) -> dict:
     req["must_refuse"] = list(dict.fromkeys(req["must_refuse"] + [e["topic"] for e in unsupported]))
     req["guard_report"] = {"supported": supported, "unsupported": unsupported}
     return req
+
+
+
